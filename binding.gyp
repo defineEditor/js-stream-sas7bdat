@@ -1,4 +1,12 @@
 {
+  "variables": {
+    "target_platform%": "<!(node scripts/gyp.mjs target-platform)",
+    "node_import_lib%": "<!(node scripts/gyp.mjs node-lib)",
+    "iconv_include_dir%": "<!(node scripts/gyp.mjs iconv-include)",
+    "iconv_lib_path%": "<!(node scripts/gyp.mjs iconv-lib)",
+    "iconv_x64_lib%": "<!(node scripts/gyp.mjs iconv-x64)",
+    "iconv_ia32_lib%": "<!(node scripts/gyp.mjs iconv-ia32)"
+  },
   "targets": [
     {
       "target_name": "readstat_binding",
@@ -58,25 +66,65 @@
       "cflags_cc!": ["-fno-exceptions"],
       "defines": ["NAPI_DISABLE_CPP_EXCEPTIONS", "HAVE_ZLIB=1"],
       "conditions": [
-        ["OS=='win'", {
+        ["target_platform=='win32'", {
+          "sources": [
+            "src/binding/win_delay_load_hook_mingw.cc"
+          ],
           "include_dirs": [
-            "src/binding/libiconv/include"
+            "<(iconv_include_dir)"
+          ],
+          "cflags!": [
+            "-fno-exceptions",
+            "-pthread"
+          ],
+          "cflags_cc!": [
+            "-fno-exceptions",
+            "-pthread"
+          ],
+          "ldflags": [
+            "-static-libgcc",
+            "-static-libstdc++"
+          ],
+          "ldflags!": [
+            "-rdynamic",
+            "-pthread"
           ],
           "defines": [
             "LIBICONV_STATIC"
           ],
           "conditions": [
-            ["target_arch=='ia32'", {
+            ["node_import_lib!=''", {
               "link_settings": {
                 "libraries": [
-                  "-l<(module_root_dir)/src/binding/libiconv/x32/libiconv.lib"
+                  "<(node_import_lib)"
                 ]
               }
             }],
-            ["target_arch=='x64'", {
+            ["node_import_lib==''", {
               "link_settings": {
                 "libraries": [
-                  "-l<(module_root_dir)/src/binding/libiconv/x64/libiconv.lib"
+                  "<(node_lib_file)"
+                ]
+              }
+            }],
+            ["iconv_lib_path!=''", {
+              "link_settings": {
+                "libraries": [
+                  "<(iconv_lib_path)"
+                ]
+              }
+            }],
+            ["iconv_lib_path=='' and target_arch=='ia32'", {
+              "link_settings": {
+                "libraries": [
+                  "<(iconv_ia32_lib)"
+                ]
+              }
+            }],
+            ["iconv_lib_path=='' and target_arch=='x64'", {
+              "link_settings": {
+                "libraries": [
+                  "<(iconv_x64_lib)"
                 ]
               }
             }]
@@ -87,7 +135,12 @@
             }
           }
         }],
-        ["OS=='mac'", {
+        ["target_platform=='darwin'", {
+          "link_settings": {
+            "libraries": [
+              "-liconv"
+            ]
+          },
           "xcode_settings": {
             "GCC_ENABLE_CPP_EXCEPTIONS": "YES",
             "CLANG_CXX_LIBRARY": "libc++",

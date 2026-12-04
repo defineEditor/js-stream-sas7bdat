@@ -3,3 +3,5 @@ dist
 build
 prebuilds
 .cross-cache
+src/binding/libiconv*
+src/binding/node-lib

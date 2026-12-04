@@ -1,0 +1,44 @@
+name: Build macOS Prebuilds
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build macOS prebuilds (x64 & arm64)
+        run: npm run prebuild-mac
+
+      - name: Verify binaries
+        run: |
+          ls -lh prebuilds/darwin-x64/node.napi.node prebuilds/darwin-arm64/node.napi.armv8.node
+          file prebuilds/darwin-x64/node.napi.node prebuilds/darwin-arm64/node.napi.armv8.node
+          otool -L prebuilds/darwin-x64/node.napi.node prebuilds/darwin-arm64/node.napi.armv8.node
+
+      - name: Run tests (arm64)
+        run: |
+          npm run build
+          npm test
+
+      - name: Upload macOS prebuilds artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: prebuilds-macos
+          path: |
+            prebuilds/darwin-x64/**
+            prebuilds/darwin-arm64/**
+          if-no-files-found: error
