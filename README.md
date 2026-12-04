@@ -33,16 +33,13 @@ To build the node native extension:
 npm run build
 ```
 
-<<<<<<< Updated upstream
 On Windows, `libiconv` must be provided separately. Place `iconv.h` in `src/binding/libiconv/include` and `libiconv.lib` in `src/binding/libiconv/x32` (ia32) and `src/binding/libiconv/x64` (x64).
-=======
-To build on Windows, it is required to compile libiconv outside of this project and place iconv.h to src/binding/libiconv/include and 32-bit and 64-bit versions of libiconv.lib in folders /src/binding/libiconv/x32/ and /src/binding/libiconv/x64/.
 
 To cross-compile Windows binaries from Linux, use a MinGW-w64 toolchain. If `src/binding/libiconv-for-Windows/libiconv` is present, the helper script will build GNU libiconv from source with MinGW and stage it under `.cross-cache/win-cross/libiconv/...`, which avoids MSVC-specific static library issues such as unresolved `__security_cookie`.
 
-The helper also downloads the matching Windows `node.lib` automatically from `nodejs.org/dist` into `.cross-cache/win-cross/node/...`. You can still override this by setting `NODE_LIB_PATH` explicitly.
+The helper also downloads the matching Windows `node.lib` automatically from `nodejs.org/dist` into `.cross-cache/win-cross/node/...` and converts it into a MinGW delay-load import library (`libnode_delay.a`). Combined with `src/binding/win_delay_load_hook_mingw.cc`, this resolves Node-API and zlib imports against the running host executable (`node.exe`, `electron.exe`, or a packaged Electron app) rather than hard-linking `node.exe`. You can still override the input import library by setting `NODE_LIB_PATH` explicitly.
 
-The resulting Windows addon still imports `node.exe` dynamically, which is the expected Node addon behavior. The cross-build flags statically link the MinGW `libgcc` and `libstdc++` runtimes so the `.node` file does not require shipping `libgcc_s_seh-1.dll` or `libstdc++-6.dll` alongside it.
+The cross-build flags statically link the MinGW `libgcc` and `libstdc++` runtimes so the `.node` file does not require shipping `libgcc_s_seh-1.dll` or `libstdc++-6.dll` alongside it.
 
 Example:
 
@@ -60,8 +57,9 @@ The helper scripts expect the matching MinGW compiler triplets (`x86_64-w64-ming
 
 `npm run build` still only compiles the TypeScript layer into `dist/`. If you want one command that does both the TypeScript build and the Windows cross-prebuild step, use `npm run build-win-cross-x64`, `npm run build-win-cross-ia32`, or `npm run build-win-cross`.
 
+To clean `prebuilds/` and rebuild all stripped binaries supported from a Linux x64 host (`linux-x64`, `win32-x64`, and `win32-ia32`), run `npm run prebuild-from-linux-x64` (or `npm run build-from-linux-x64` to also compile TypeScript into `dist/`).
+
 The project includes prebuild binaries which were tested for Linux x64 and Windows x64.
->>>>>>> Stashed changes
 
 ## Usage
 

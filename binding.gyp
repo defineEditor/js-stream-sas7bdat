@@ -67,15 +67,27 @@
       "defines": ["NAPI_DISABLE_CPP_EXCEPTIONS", "HAVE_ZLIB=1"],
       "conditions": [
         ["target_platform=='win32'", {
+          "sources": [
+            "src/binding/win_delay_load_hook_mingw.cc"
+          ],
           "include_dirs": [
             "<(iconv_include_dir)"
+          ],
+          "cflags!": [
+            "-fno-exceptions",
+            "-pthread"
+          ],
+          "cflags_cc!": [
+            "-fno-exceptions",
+            "-pthread"
           ],
           "ldflags": [
             "-static-libgcc",
             "-static-libstdc++"
           ],
           "ldflags!": [
-            "-rdynamic"
+            "-rdynamic",
+            "-pthread"
           ],
           "defines": [
             "LIBICONV_STATIC"
@@ -124,6 +136,11 @@
           }
         }],
         ["target_platform=='darwin'", {
+          "link_settings": {
+            "libraries": [
+              "-liconv"
+            ]
+          },
           "xcode_settings": {
             "GCC_ENABLE_CPP_EXCEPTIONS": "YES",
             "CLANG_CXX_LIBRARY": "libc++",

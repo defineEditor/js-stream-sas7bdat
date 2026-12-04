@@ -16,6 +16,43 @@ download_node_lib() {
     curl --fail --location --silent --show-error "$download_url" --output "$output_path"
 }
 
+build_node_delay_lib() {
+    local raw_node_lib="$1"
+    local def_path="$2"
+    local delay_lib_path="$3"
+
+    if [[ -f "$delay_lib_path" && "$delay_lib_path" -nt "$raw_node_lib" ]]; then
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$delay_lib_path")"
+
+    {
+        echo "LIBRARY node.exe"
+        echo "EXPORTS"
+        "${target_triple}-nm" --defined-only "$raw_node_lib" 2>/dev/null \
+            | awk -v arch="$arch" '
+                $2 == "T" {
+                    sym = $3
+                    if (arch == "ia32" && substr(sym, 1, 1) == "_") {
+                        sym = substr(sym, 2)
+                    }
+                    if (sym ~ /^(napi_|node_api_|deflate|inflate|uncompress|compress|crc32|adler32|zlibVersion|zError)/) {
+                        print sym
+                    }
+                }
+            ' \
+            | sort -u
+    } > "$def_path"
+
+    if [[ ! -s "$def_path" ]] || ! grep -q '^napi_' "$def_path"; then
+        echo "Failed to extract Node-API exports from ${raw_node_lib}" >&2
+        exit 1
+    fi
+
+    "${target_triple}-dlltool" -d "$def_path" -D node.exe --output-delaylib "$delay_lib_path"
+}
+
 build_iconv_from_source() {
     local source_dir="$1"
     local install_dir="$2"
@@ -70,7 +107,7 @@ case "$arch" in
         ;;
 esac
 
-for tool in "${target_triple}-gcc" "${target_triple}-g++" "${target_triple}-ar"; do
+for tool in "${target_triple}-gcc" "${target_triple}-g++" "${target_triple}-ar" "${target_triple}-nm" "${target_triple}-dlltool" "${target_triple}-strip"; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "Missing cross-compilation tool: $tool" >&2
         exit 1
@@ -100,6 +137,8 @@ iconv_build_dir="${build_root}/libiconv-build/${arch}"
 iconv_work_source_dir="${build_root}/libiconv-source/${arch}"
 repo_node_lib="${repo_root}/src/binding/node-lib/${repo_iconv_dir}/node.lib"
 cached_node_lib="${build_root}/node/${target_node_version}/${repo_iconv_dir}/node.lib"
+cached_node_def="${build_root}/node/${target_node_version}/${repo_iconv_dir}/node.def"
+cached_node_delay_lib="${build_root}/node/${target_node_version}/${repo_iconv_dir}/libnode_delay.a"
 
 if [[ -z "${ICONV_INCLUDE_DIR:-}" && -z "${ICONV_LIB_PATH:-}" && -x "${iconv_source_dir}/configure" ]]; then
     build_iconv_from_source "$iconv_source_dir" "$iconv_stage_dir" "$iconv_build_dir" "$iconv_work_source_dir"
@@ -122,18 +161,23 @@ else
 fi
 
 if [[ -z "${NODE_LIB_PATH:-}" && -f "${cached_node_lib}" ]]; then
-    export NODE_LIB_PATH="$cached_node_lib"
+    raw_node_lib="$cached_node_lib"
+elif [[ -n "${NODE_LIB_PATH:-}" ]]; then
+    raw_node_lib="$NODE_LIB_PATH"
+elif download_node_lib "$target_node_version" "$node_dist_arch" "$cached_node_lib"; then
+    raw_node_lib="$cached_node_lib"
+elif [[ -f "${repo_node_lib}" ]]; then
+    raw_node_lib="$repo_node_lib"
+else
+    echo "Missing Windows node import library and automatic download failed for Node ${target_node_version} (${node_dist_arch})." >&2
+    exit 1
 fi
 
-if [[ -z "${NODE_LIB_PATH:-}" ]]; then
-    if download_node_lib "$target_node_version" "$node_dist_arch" "$cached_node_lib"; then
-        export NODE_LIB_PATH="$cached_node_lib"
-    elif [[ -f "${repo_node_lib}" ]]; then
-        export NODE_LIB_PATH="$repo_node_lib"
-    else
-        echo "Missing Windows node import library and automatic download failed for Node ${target_node_version} (${node_dist_arch})." >&2
-        exit 1
-    fi
+if [[ "$raw_node_lib" == *.a ]]; then
+    export NODE_LIB_PATH="$raw_node_lib"
+else
+    build_node_delay_lib "$raw_node_lib" "$cached_node_def" "$cached_node_delay_lib"
+    export NODE_LIB_PATH="$cached_node_delay_lib"
 fi
 
-npx prebuildify --platform win32 --arch "$arch" --target "$target_node_version"
+npx prebuildify --name node.napi --platform win32 --arch "$arch" --target "$target_node_version" --strip --strip-bin "$STRIP"
