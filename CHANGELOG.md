@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.3.1]
+* Improving cross-platform compilation from linux
+
 ## [0.3.0]
 * Added support for additional ReadStat file formats: SPSS and Stata
 
